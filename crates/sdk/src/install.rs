@@ -150,23 +150,26 @@ fn is_current() -> bool {
 }
 
 /// Removes the devnodes, the driver packages and the signing certificate.
-/// Needs administrator rights. Every step runs even if an earlier one failed,
-/// so that a stuck pad does not leave the keyboard behind; the first error
-/// is returned.
+/// Needs administrator rights. The devnode steps all run even if an earlier
+/// one failed, so that a stuck pad does not leave the keyboard behind; the
+/// packages and the certificate go only once every devnode is gone, so a
+/// failed run can be repeated. The first error is returned.
 pub fn uninstall() -> io::Result<()> {
     let mut first = None;
-    let mut keep = |result: io::Result<()>| {
-        if let Err(e) = result {
+    let mut keep = |result: io::Result<()>| match result {
+        Ok(()) => true,
+        Err(e) => {
             first.get_or_insert(e);
+            false
         }
     };
     // Without this, WGI clients holding the device veto its removal and
     // Windows asks for a reboot.
-    let attached = store::attach_devices().unwrap_or_else(|e| {
-        keep(Err(e));
-        Vec::new()
-    });
-    keep(remove_pads());
+    let (attached, mut gone) = match store::attach_devices() {
+        Ok(attached) => (attached, true),
+        Err(e) => (Vec::new(), keep(Err(e))),
+    };
+    gone &= keep(remove_pads());
     // Makes the keyboard's devices fail themselves, so an owner's open handle
     // does not veto the removal. Should it not work, uninstalling the devnodes
     // below still removes them.
@@ -175,10 +178,12 @@ pub fn uninstall() -> io::Result<()> {
             .open()
             .and_then(|mut device| device.ioctl(kbdproto::IOCTL_REMOVE, &[], &mut []))
             .is_ok());
-    keep(store::remove_devices(attached));
-    keep(store::remove_keyboard_nodes(failing));
-    keep(store::remove_packages(&catalogs(&PACKAGES)));
-    keep(sign::untrust());
+    gone &= keep(store::remove_devices(attached));
+    gone &= keep(store::remove_keyboard_nodes(failing));
+    if gone {
+        keep(store::remove_packages(&catalogs(&PACKAGES)));
+        keep(sign::untrust());
+    }
     first.map_or(Ok(()), Err)
 }
 
