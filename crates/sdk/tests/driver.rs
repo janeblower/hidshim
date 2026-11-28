@@ -136,3 +136,18 @@ fn uninstall_removes_everything_and_frees_held_pads() {
     assert_eq!(hidshim::status().unwrap(), Status::NotInstalled);
     installed();
 }
+
+#[test]
+#[ignore = "needs administrator rights and the built driver"]
+fn uninstall_waits_for_the_keyboard_owner_instead_of_hanging() {
+    installed();
+    let owner = hidshim::Keyboard::open().unwrap();
+    let start = Instant::now();
+    let err = hidshim::uninstall().unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::TimedOut);
+    assert!(start.elapsed() < Duration::from_secs(60));
+    drop(owner);
+    hidshim::uninstall().unwrap();
+    assert_eq!(hidshim::status().unwrap(), Status::NotInstalled);
+    installed();
+}

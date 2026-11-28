@@ -170,13 +170,13 @@ pub fn uninstall() -> io::Result<()> {
     // Makes the keyboard's devices fail themselves, so an owner's open handle
     // does not veto the removal. Should it not work, uninstalling the devnodes
     // below still removes them.
-    if let Ok(Some(interface)) = device::keyboard(device::ADMIN) {
-        let _ = interface
+    let failing = matches!(device::keyboard(device::ADMIN), Ok(Some(interface))
+        if interface
             .open()
-            .and_then(|mut device| device.ioctl(kbdproto::IOCTL_REMOVE, &[], &mut []));
-    }
+            .and_then(|mut device| device.ioctl(kbdproto::IOCTL_REMOVE, &[], &mut []))
+            .is_ok());
     keep(store::remove_devices(attached));
-    keep(store::remove_keyboard_nodes());
+    keep(store::remove_keyboard_nodes(failing));
     keep(store::remove_packages(&catalogs(&PACKAGES)));
     keep(sign::untrust());
     first.map_or(Ok(()), Err)

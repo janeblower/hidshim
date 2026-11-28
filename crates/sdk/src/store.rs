@@ -175,13 +175,16 @@ fn create_root_node(node: &Node) -> io::Result<(DeviceSet, SP_DEVINFO_DATA)> {
     Ok((set, data))
 }
 
-/// Uninstalls the keyboard's devnodes, the HID device first. PnP may still
-/// be tearing them down after the driver failed them, so a refusal is tried
-/// again for a while.
-pub(crate) fn remove_keyboard_nodes() -> io::Result<()> {
+/// Uninstalls the keyboard's devnodes, the HID device first. The driver has
+/// failed them, so they are removed as unplugged; a refusal is tried again
+/// for a while. `failing` says the driver was told to fail them.
+pub(crate) fn remove_keyboard_nodes(failing: bool) -> io::Result<()> {
     for node in KEYBOARD_NODES.iter().rev() {
         let (set, devices) = our_devices(&node.class, &[node.hardware_id], 0)?;
         for data in devices {
+            if failing {
+                wait_down(data.DevInst, node.hardware_id)?;
+            }
             let start = Instant::now();
             loop {
                 // SAFETY: data belongs to set.
@@ -196,6 +199,28 @@ pub(crate) fn remove_keyboard_nodes() -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Waits until the failed devnode stops. Uninstalling it while it still runs
+/// blocks for good, and a failed control device stops only once its owner
+/// has closed the handle.
+fn wait_down(devinst: u32, hardware_id: &str) -> io::Result<()> {
+    let start = Instant::now();
+    loop {
+        let (mut status, mut problem) = (0, 0);
+        // SAFETY: both out-pointers are valid.
+        let result = unsafe { CM_Get_DevNode_Status(&mut status, &mut problem, devinst, 0) };
+        if result != CR_SUCCESS || problem != 0 {
+            return Ok(());
+        }
+        if start.elapsed() > Duration::from_secs(10) {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("{hardware_id} is held by a program; close it and uninstall again"),
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 fn instance(index: u8) -> String {
