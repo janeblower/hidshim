@@ -201,8 +201,7 @@ struct Stage {
 
 impl Stage {
     fn create() -> io::Result<Self> {
-        let base = std::env::var_os("ProgramData")
-            .ok_or_else(|| io::Error::other("ProgramData is not set"))?;
+        let base = crate::win::program_data()?;
         let mut descriptor = null_mut();
         // SAFETY: the descriptor is freed below.
         check(unsafe {

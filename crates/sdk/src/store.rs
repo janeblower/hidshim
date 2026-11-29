@@ -413,8 +413,7 @@ pub(crate) fn remove_packages(catalogs: &[String]) -> io::Result<()> {
 
 /// Our packages in the driver store, with their catalog names.
 fn our_packages(catalogs: &[String]) -> io::Result<Vec<(PathBuf, String)>> {
-    let windows =
-        std::env::var_os("SystemRoot").ok_or_else(|| io::Error::other("SystemRoot is not set"))?;
+    let windows = crate::win::windows_dir()?;
     let mut packages = Vec::new();
     for entry in std::fs::read_dir(Path::new(&windows).join("INF"))? {
         let path = entry?.path();
