@@ -6,6 +6,9 @@
 
 #pragma once
 
+/* The newest protocol version this driver speaks. Versions only add: a driver
+ * of version N serves every client up to N, and a feature that came with
+ * version M is used only when GET_VERSION answered M or more. */
 #define HIDSHIM_KBD_PROTOCOL_VERSION 1
 
 /* {428DA1F6-1BFE-4C29-9BB4-D6AA00B39A4B} */
@@ -13,16 +16,20 @@
     { 0x428DA1F6, 0x1BFE, 0x4C29, { 0x9B, 0xB4, 0xD6, 0xAA, 0x00, 0xB3, 0x9A, 0x4B } }
 
 /* Opening this reference claims the keyboard; a second open gets
- * STATUS_DEVICE_BUSY. SYSTEM and Administrators only. */
+ * STATUS_DEVICE_BUSY. SYSTEM only. */
 #define HIDSHIM_KBD_CONTROL_REFERENCE L"ctl"
 /* Reaches the device without claiming it, for REMOVE and GET_INFO. */
 #define HIDSHIM_KBD_ADMIN_REFERENCE L"admin"
 /* The HID minidriver's own handle, from its WUDFHost only. */
 #define HIDSHIM_KBD_HID_REFERENCE L"hid"
 
+/* Input, optional: a ULONG, the newest version the client speaks. Answers with
+ * HIDSHIM_KBD_VERSION whose Version is the lower of that and the one above,
+ * which is what the handle speaks from then on. No input means version 1.
+ * STATUS_INVALID_PARAMETER for 0. */
 #define IOCTL_HIDSHIM_KBD_GET_VERSION \
     CTL_CODE(FILE_DEVICE_UNKNOWN, 0x800, METHOD_BUFFERED, FILE_ANY_ACCESS)
-/* admin only, from an administrator: fails both devices so PnP removes them
+/* admin only, from SYSTEM: fails both devices so PnP removes them
  * as unplugged, without vetoes from open handles. */
 #define IOCTL_HIDSHIM_KBD_REMOVE \
     CTL_CODE(FILE_DEVICE_UNKNOWN, 0x802, METHOD_BUFFERED, FILE_WRITE_ACCESS)

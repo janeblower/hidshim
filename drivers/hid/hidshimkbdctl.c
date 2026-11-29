@@ -147,18 +147,18 @@ static BOOLEAN TokenHas(WELL_KNOWN_SID_TYPE type)
         && CheckTokenMembership(NULL, sid, &member) && member;
 }
 
-/* Runs impersonating the requestor. CheckTokenMembership ignores deny-only
- * groups, so a filtered UAC token is not an administrator here. */
-static VOID CheckAdmin(_In_ WDFREQUEST Request, _In_opt_ PVOID Context)
+/* Runs impersonating the requestor. Administrators are not enough: an
+ * elevated process of the user could otherwise type into the secure desktop. */
+static VOID CheckSystem(_In_ WDFREQUEST Request, _In_opt_ PVOID Context)
 {
     UNREFERENCED_PARAMETER(Request);
-    *(BOOLEAN *)Context = TokenHas(WinBuiltinAdministratorsSid) || TokenHas(WinLocalSystemSid);
+    *(BOOLEAN *)Context = TokenHas(WinLocalSystemSid);
 }
 
-static BOOLEAN IsAdmin(WDFREQUEST Request)
+static BOOLEAN IsSystem(WDFREQUEST Request)
 {
-    BOOLEAN admin = FALSE;
-    return NT_SUCCESS(WdfRequestImpersonate(Request, SecurityImpersonation, CheckAdmin, &admin)) && admin;
+    BOOLEAN system = FALSE;
+    return NT_SUCCESS(WdfRequestImpersonate(Request, SecurityImpersonation, CheckSystem, &system)) && system;
 }
 
 static BOOLEAN EndsWithI(PCWSTR text, size_t textLen, PCWSTR suffix)
@@ -329,10 +329,10 @@ VOID CtlFileCreate(_In_ WDFDEVICE Device, _In_ WDFREQUEST Request, _In_ WDFFILEO
         status = CreateHid(ctx, Request, FileObject);
         break;
     case OPEN_ADMIN:
-        if (!IsAdmin(Request)) status = STATUS_ACCESS_DENIED;
+        if (!IsSystem(Request)) status = STATUS_ACCESS_DENIED;
         break;
     case OPEN_CONTROL:
-        if (!IsAdmin(Request)) {
+        if (!IsSystem(Request)) {
             status = STATUS_ACCESS_DENIED;
             break;
         }
@@ -401,6 +401,28 @@ static VOID CompleteWithData(WDFREQUEST Request, const VOID *data, size_t len)
     }
     RtlCopyMemory(out, data, len);
     WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, len);
+}
+
+/* Completes the request itself and returns FALSE when the version asked for
+ * is unusable. */
+static BOOLEAN NegotiateVersion(WDFREQUEST Request, size_t inputLength, ULONG ours, ULONG *answer)
+{
+    PVOID in;
+    ULONG theirs = 1;
+    if (inputLength != 0) {
+        if (inputLength < sizeof(ULONG)
+            || !NT_SUCCESS(WdfRequestRetrieveInputBuffer(Request, sizeof(ULONG), &in, NULL))) {
+            WdfRequestComplete(Request, STATUS_INVALID_PARAMETER);
+            return FALSE;
+        }
+        theirs = *(ULONG *)in;
+    }
+    if (theirs == 0) {
+        WdfRequestComplete(Request, STATUS_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *answer = theirs < ours ? theirs : ours;
+    return TRUE;
 }
 
 /* The claim stays with the process that opened it: a handle inherited by or
@@ -556,7 +578,7 @@ static VOID HandleAttach(CTL_CTX *ctx, WDFREQUEST Request)
  * open handles cannot veto the removal. */
 static VOID HandleRemove(CTL_CTX *ctx, WDFDEVICE Device, WDFREQUEST Request)
 {
-    if (!IsAdmin(Request)) {
+    if (!IsSystem(Request)) {
         WdfRequestComplete(Request, STATUS_ACCESS_DENIED);
         return;
     }
@@ -582,7 +604,6 @@ VOID CtlIoControl(
     WDFFILEOBJECT fileObject = WdfRequestGetFileObject(Request);
     OPEN_KIND kind = fileObject != NULL ? GetFileCtx(fileObject)->Kind : 0;
     UNREFERENCED_PARAMETER(OutputBufferLength);
-    UNREFERENCED_PARAMETER(InputBufferLength);
 
     if (kind == 0) {
         WdfRequestComplete(Request, STATUS_ACCESS_DENIED);
@@ -591,7 +612,8 @@ VOID CtlIoControl(
 
     switch (IoControlCode) {
     case IOCTL_HIDSHIM_KBD_GET_VERSION: {
-        HIDSHIM_KBD_VERSION version = { HIDSHIM_KBD_PROTOCOL_VERSION, 0 };
+        HIDSHIM_KBD_VERSION version = { 0, 0 };
+        if (!NegotiateVersion(Request, InputBufferLength, HIDSHIM_KBD_PROTOCOL_VERSION, &version.Version)) break;
         CompleteWithData(Request, &version, sizeof(version));
         break;
     }

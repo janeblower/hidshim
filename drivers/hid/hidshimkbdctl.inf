@@ -42,7 +42,7 @@ AddReg = Ctl_HW_AddReg
 ; Whoever drives the keyboard can confirm UAC, so a Medium process gets no
 ; access at all. UD (USER MODE DRIVERS) is only in WUDFHost tokens, for the
 ; HID minidriver; the driver checks every open on top of this.
-HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;UD)"
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GRGW;;;UD)"
 ; FILE_DEVICE_SECURE_OPEN: the DACL also covers names under the device.
 HKR,,DeviceCharacteristics,0x10001,0x100
 

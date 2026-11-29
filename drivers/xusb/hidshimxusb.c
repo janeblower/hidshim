@@ -647,6 +647,28 @@ static VOID HandleGetCapabilities(WDFREQUEST Request)
     }
 }
 
+/* Completes the request itself and returns FALSE when the version asked for
+ * is unusable. */
+static BOOLEAN NegotiateVersion(WDFREQUEST Request, size_t inputLength, ULONG ours, ULONG *answer)
+{
+    PVOID in;
+    ULONG theirs = 1;
+    if (inputLength != 0) {
+        if (inputLength < sizeof(ULONG)
+            || !NT_SUCCESS(WdfRequestRetrieveInputBuffer(Request, sizeof(ULONG), &in, NULL))) {
+            WdfRequestComplete(Request, STATUS_INVALID_PARAMETER);
+            return FALSE;
+        }
+        theirs = *(ULONG *)in;
+    }
+    if (theirs == 0) {
+        WdfRequestComplete(Request, STATUS_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *answer = theirs < ours ? theirs : ours;
+    return TRUE;
+}
+
 VOID PadIoControl(
     _In_ WDFQUEUE Queue,
     _In_ WDFREQUEST Request,
@@ -656,7 +678,6 @@ VOID PadIoControl(
 {
     PAD_CTX *ctx = GetPadCtx(WdfIoQueueGetDevice(Queue));
     UNREFERENCED_PARAMETER(OutputBufferLength);
-    UNREFERENCED_PARAMETER(InputBufferLength);
 
     /* Without an owner the port answers like an empty xusb22 slot. WGI drops
      * its port when capabilities fail this way. */
@@ -680,9 +701,8 @@ VOID PadIoControl(
 
     switch (IoControlCode) {
     case IOCTL_HIDSHIM_GET_VERSION: {
-        HIDSHIM_VERSION version = {
-            HIDSHIM_PROTOCOL_VERSION, HIDSHIM_CAP_PAD_INFO | HIDSHIM_CAP_MAP_REPORT
-        };
+        HIDSHIM_VERSION version = { 0, HIDSHIM_CAP_PAD_INFO | HIDSHIM_CAP_MAP_REPORT };
+        if (!NegotiateVersion(Request, InputBufferLength, HIDSHIM_PROTOCOL_VERSION, &version.Version)) break;
         CompleteWithData(Request, &version, sizeof(version), sizeof(version));
         break;
     }
