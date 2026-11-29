@@ -78,6 +78,8 @@ WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(PAD_CTX, GetPadCtx)
 typedef struct {
     BOOLEAN Control;
     ULONG SeenPacket;
+    /* Protocol version this handle negotiated with GET_VERSION; 1 until then. */
+    ULONG Version;
 } FILE_CTX;
 
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(FILE_CTX, GetFileCtx)
@@ -364,6 +366,7 @@ VOID PadFileCreate(_In_ WDFDEVICE Device, _In_ WDFREQUEST Request, _In_ WDFFILEO
     NTSTATUS status = STATUS_SUCCESS;
 
     file->Control = IsControlOpen(FileObject);
+    file->Version = 1;
     if (!file->Control) {
         WdfWaitLockAcquire(ctx->Lock, NULL);
         /* A fresh XInput handle gets the current state on its first wait. */
@@ -703,6 +706,10 @@ VOID PadIoControl(
     case IOCTL_HIDSHIM_GET_VERSION: {
         HIDSHIM_VERSION version = { 0, HIDSHIM_CAP_PAD_INFO | HIDSHIM_CAP_MAP_REPORT };
         if (!NegotiateVersion(Request, InputBufferLength, HIDSHIM_PROTOCOL_VERSION, &version.Version)) break;
+        {
+            WDFFILEOBJECT file = WdfRequestGetFileObject(Request);
+            if (file != NULL) GetFileCtx(file)->Version = version.Version;
+        }
         CompleteWithData(Request, &version, sizeof(version), sizeof(version));
         break;
     }

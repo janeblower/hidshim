@@ -8,7 +8,7 @@ Class       = System
 ClassGuid   = {4D36E97D-E325-11CE-BFC1-08002BE10318}
 Provider    = %ProviderName%
 CatalogFile = hidshimkbdctl.cat
-DriverVer   = 11/29/2026,0.5.1.0
+DriverVer   = 11/29/2026,1.0.0.0
 PnpLockdown = 1
 
 [DestinationDirs]
@@ -40,9 +40,10 @@ AddReg = Ctl_HW_AddReg
 
 [Ctl_HW_AddReg]
 ; Whoever drives the keyboard can confirm UAC, so a Medium process gets no
-; access at all. UD (USER MODE DRIVERS) is only in WUDFHost tokens, for the
-; HID minidriver; the driver checks every open on top of this.
-HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GRGW;;;UD)"
+; access at all. Administrators may open it only to remove it; typing is
+; SYSTEM only, checked by the driver. UD (USER MODE DRIVERS) is only in
+; WUDFHost tokens, for the HID minidriver.
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GRGW;;;BA)(A;;GRGW;;;UD)"
 ; FILE_DEVICE_SECURE_OPEN: the DACL also covers names under the device.
 HKR,,DeviceCharacteristics,0x10001,0x100
 

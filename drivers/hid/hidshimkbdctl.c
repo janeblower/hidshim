@@ -53,6 +53,8 @@ WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(CTL_CTX, GetCtlCtx)
 
 typedef struct {
     OPEN_KIND Kind;
+    /* Protocol version this handle negotiated with GET_VERSION; 1 until then. */
+    ULONG Version;
 } FILE_CTX;
 
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(FILE_CTX, GetFileCtx)
@@ -147,8 +149,22 @@ static BOOLEAN TokenHas(WELL_KNOWN_SID_TYPE type)
         && CheckTokenMembership(NULL, sid, &member) && member;
 }
 
-/* Runs impersonating the requestor. Administrators are not enough: an
- * elevated process of the user could otherwise type into the secure desktop. */
+/* Runs impersonating the requestor. CheckTokenMembership ignores deny-only
+ * groups, so a filtered UAC token is not an administrator here. */
+static VOID CheckAdmin(_In_ WDFREQUEST Request, _In_opt_ PVOID Context)
+{
+    UNREFERENCED_PARAMETER(Request);
+    *(BOOLEAN *)Context = TokenHas(WinBuiltinAdministratorsSid) || TokenHas(WinLocalSystemSid);
+}
+
+static BOOLEAN IsAdmin(WDFREQUEST Request)
+{
+    BOOLEAN admin = FALSE;
+    return NT_SUCCESS(WdfRequestImpersonate(Request, SecurityImpersonation, CheckAdmin, &admin)) && admin;
+}
+
+/* Typing is SYSTEM only: input reaches the secure desktop, so an elevated
+ * process of the user could otherwise confirm UAC. */
 static VOID CheckSystem(_In_ WDFREQUEST Request, _In_opt_ PVOID Context)
 {
     UNREFERENCED_PARAMETER(Request);
@@ -324,12 +340,13 @@ VOID CtlFileCreate(_In_ WDFDEVICE Device, _In_ WDFREQUEST Request, _In_ WDFFILEO
     NTSTATUS status = STATUS_SUCCESS;
 
     file->Kind = OpenKind(FileObject);
+    file->Version = 1;
     switch (file->Kind) {
     case OPEN_HID:
         status = CreateHid(ctx, Request, FileObject);
         break;
     case OPEN_ADMIN:
-        if (!IsSystem(Request)) status = STATUS_ACCESS_DENIED;
+        if (!IsAdmin(Request)) status = STATUS_ACCESS_DENIED;
         break;
     case OPEN_CONTROL:
         if (!IsSystem(Request)) {
@@ -578,7 +595,7 @@ static VOID HandleAttach(CTL_CTX *ctx, WDFREQUEST Request)
  * open handles cannot veto the removal. */
 static VOID HandleRemove(CTL_CTX *ctx, WDFDEVICE Device, WDFREQUEST Request)
 {
-    if (!IsSystem(Request)) {
+    if (!IsAdmin(Request)) {
         WdfRequestComplete(Request, STATUS_ACCESS_DENIED);
         return;
     }
@@ -614,6 +631,7 @@ VOID CtlIoControl(
     case IOCTL_HIDSHIM_KBD_GET_VERSION: {
         HIDSHIM_KBD_VERSION version = { 0, 0 };
         if (!NegotiateVersion(Request, InputBufferLength, HIDSHIM_KBD_PROTOCOL_VERSION, &version.Version)) break;
+        GetFileCtx(fileObject)->Version = version.Version;
         CompleteWithData(Request, &version, sizeof(version));
         break;
     }

@@ -16,7 +16,7 @@
     { 0x428DA1F6, 0x1BFE, 0x4C29, { 0x9B, 0xB4, 0xD6, 0xAA, 0x00, 0xB3, 0x9A, 0x4B } }
 
 /* Opening this reference claims the keyboard; a second open gets
- * STATUS_DEVICE_BUSY. SYSTEM only. */
+ * STATUS_DEVICE_BUSY. SYSTEM only; the other references admit administrators. */
 #define HIDSHIM_KBD_CONTROL_REFERENCE L"ctl"
 /* Reaches the device without claiming it, for REMOVE and GET_INFO. */
 #define HIDSHIM_KBD_ADMIN_REFERENCE L"admin"
@@ -29,7 +29,7 @@
  * STATUS_INVALID_PARAMETER for 0. */
 #define IOCTL_HIDSHIM_KBD_GET_VERSION \
     CTL_CODE(FILE_DEVICE_UNKNOWN, 0x800, METHOD_BUFFERED, FILE_ANY_ACCESS)
-/* admin only, from SYSTEM: fails both devices so PnP removes them
+/* admin only, from an administrator: fails both devices so PnP removes them
  * as unplugged, without vetoes from open handles. */
 #define IOCTL_HIDSHIM_KBD_REMOVE \
     CTL_CODE(FILE_DEVICE_UNKNOWN, 0x802, METHOD_BUFFERED, FILE_WRITE_ACCESS)
