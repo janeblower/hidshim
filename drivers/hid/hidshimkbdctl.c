@@ -53,6 +53,8 @@ WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(CTL_CTX, GetCtlCtx)
 
 typedef struct {
     OPEN_KIND Kind;
+    /* Protocol version this handle negotiated with GET_VERSION; 1 until then. */
+    ULONG Version;
 } FILE_CTX;
 
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(FILE_CTX, GetFileCtx)
@@ -159,6 +161,20 @@ static BOOLEAN IsAdmin(WDFREQUEST Request)
 {
     BOOLEAN admin = FALSE;
     return NT_SUCCESS(WdfRequestImpersonate(Request, SecurityImpersonation, CheckAdmin, &admin)) && admin;
+}
+
+/* Typing is SYSTEM only: input reaches the secure desktop, so an elevated
+ * process of the user could otherwise confirm UAC. */
+static VOID CheckSystem(_In_ WDFREQUEST Request, _In_opt_ PVOID Context)
+{
+    UNREFERENCED_PARAMETER(Request);
+    *(BOOLEAN *)Context = TokenHas(WinLocalSystemSid);
+}
+
+static BOOLEAN IsSystem(WDFREQUEST Request)
+{
+    BOOLEAN system = FALSE;
+    return NT_SUCCESS(WdfRequestImpersonate(Request, SecurityImpersonation, CheckSystem, &system)) && system;
 }
 
 static BOOLEAN EndsWithI(PCWSTR text, size_t textLen, PCWSTR suffix)
@@ -324,6 +340,7 @@ VOID CtlFileCreate(_In_ WDFDEVICE Device, _In_ WDFREQUEST Request, _In_ WDFFILEO
     NTSTATUS status = STATUS_SUCCESS;
 
     file->Kind = OpenKind(FileObject);
+    file->Version = 1;
     switch (file->Kind) {
     case OPEN_HID:
         status = CreateHid(ctx, Request, FileObject);
@@ -332,7 +349,7 @@ VOID CtlFileCreate(_In_ WDFDEVICE Device, _In_ WDFREQUEST Request, _In_ WDFFILEO
         if (!IsAdmin(Request)) status = STATUS_ACCESS_DENIED;
         break;
     case OPEN_CONTROL:
-        if (!IsAdmin(Request)) {
+        if (!IsSystem(Request)) {
             status = STATUS_ACCESS_DENIED;
             break;
         }
@@ -401,6 +418,28 @@ static VOID CompleteWithData(WDFREQUEST Request, const VOID *data, size_t len)
     }
     RtlCopyMemory(out, data, len);
     WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, len);
+}
+
+/* Completes the request itself and returns FALSE when the version asked for
+ * is unusable. */
+static BOOLEAN NegotiateVersion(WDFREQUEST Request, size_t inputLength, ULONG ours, ULONG *answer)
+{
+    PVOID in;
+    ULONG theirs = 1;
+    if (inputLength != 0) {
+        if (inputLength < sizeof(ULONG)
+            || !NT_SUCCESS(WdfRequestRetrieveInputBuffer(Request, sizeof(ULONG), &in, NULL))) {
+            WdfRequestComplete(Request, STATUS_INVALID_PARAMETER);
+            return FALSE;
+        }
+        theirs = *(ULONG *)in;
+    }
+    if (theirs == 0) {
+        WdfRequestComplete(Request, STATUS_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *answer = theirs < ours ? theirs : ours;
+    return TRUE;
 }
 
 /* The claim stays with the process that opened it: a handle inherited by or
@@ -582,7 +621,6 @@ VOID CtlIoControl(
     WDFFILEOBJECT fileObject = WdfRequestGetFileObject(Request);
     OPEN_KIND kind = fileObject != NULL ? GetFileCtx(fileObject)->Kind : 0;
     UNREFERENCED_PARAMETER(OutputBufferLength);
-    UNREFERENCED_PARAMETER(InputBufferLength);
 
     if (kind == 0) {
         WdfRequestComplete(Request, STATUS_ACCESS_DENIED);
@@ -591,7 +629,9 @@ VOID CtlIoControl(
 
     switch (IoControlCode) {
     case IOCTL_HIDSHIM_KBD_GET_VERSION: {
-        HIDSHIM_KBD_VERSION version = { HIDSHIM_KBD_PROTOCOL_VERSION, 0 };
+        HIDSHIM_KBD_VERSION version = { 0, 0 };
+        if (!NegotiateVersion(Request, InputBufferLength, HIDSHIM_KBD_PROTOCOL_VERSION, &version.Version)) break;
+        GetFileCtx(fileObject)->Version = version.Version;
         CompleteWithData(Request, &version, sizeof(version));
         break;
     }

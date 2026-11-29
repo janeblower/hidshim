@@ -2,7 +2,9 @@
 
 use windows_sys::core::GUID;
 
+/// The newest protocol version this library speaks, and the oldest it works with.
 pub(crate) const PROTOCOL_VERSION: u32 = 1;
+pub(crate) const MIN_PROTOCOL_VERSION: u32 = 1;
 pub(crate) const CONTROL_GUID: GUID = GUID::from_u128(0x8d0b6c2e_3f1a_4e5b_9c7d_2a6e1f4b8d30);
 
 use crate::gamepad::State;

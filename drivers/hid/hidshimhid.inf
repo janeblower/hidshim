@@ -8,7 +8,7 @@ Class       = HIDClass
 ClassGuid   = {745A17A0-74D3-11D0-B6FE-00A0C90F57DA}
 Provider    = %ProviderName%
 CatalogFile = hidshimhid.cat
-DriverVer   = 11/29/2026,0.5.1.0
+DriverVer   = 11/29/2026,1.0.0.0
 PnpLockdown = 1
 
 [DestinationDirs]

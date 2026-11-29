@@ -24,7 +24,7 @@ pub const USAGE: &str = "  kbd type <text>  type ASCII text (US layout)
   kbd wheel <n>    scroll n notches, negative is down
   kbd bench [count]
                    time submit with count Snap Tap pairs (default 1000)
-                   (the kbd commands need administrator rights)";
+                   (the kbd commands need SYSTEM: run them from a service or with `psexec -s`)";
 
 pub fn parse(args: &[&str]) -> Option<Kbd> {
     Some(match args {
@@ -50,7 +50,16 @@ fn media_usage(name: &str) -> Option<u16> {
 }
 
 pub fn run(command: Kbd) -> io::Result<()> {
-    let mut keyboard = Keyboard::open()?;
+    let mut keyboard = Keyboard::open().map_err(|e| {
+        if e.kind() == io::ErrorKind::PermissionDenied {
+            io::Error::new(
+                e.kind(),
+                "the keyboard needs SYSTEM (run through the service or `psexec -s`)",
+            )
+        } else {
+            e
+        }
+    })?;
     match command {
         Kbd::Type(text) => type_text(&mut keyboard, &text),
         Kbd::Media(code) => media(&mut keyboard, code),
@@ -214,6 +223,7 @@ pub fn status_line() -> io::Result<String> {
             return Ok("keyboard: installed, not running (run install to bring it back)".into());
         }
         Status::Ready => "ready",
+        _ => "unknown",
     };
     // Who holds it is for administrators to see.
     Ok(match Keyboard::info() {
@@ -231,7 +241,7 @@ pub fn status_line() -> io::Result<String> {
                 },
             }
         }
-        Err(_) => format!("keyboard: {status}"),
+        Err(_) => format!("keyboard: {status}, holder unknown (needs administrator rights)"),
     })
 }
 

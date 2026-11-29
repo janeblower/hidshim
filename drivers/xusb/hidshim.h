@@ -5,6 +5,9 @@
 
 #pragma once
 
+/* The newest protocol version this driver speaks. Versions only add: a driver
+ * of version N serves every client up to N, and a feature that came with
+ * version M is used only when GET_VERSION answered M or more. */
 #define HIDSHIM_PROTOCOL_VERSION 1
 
 /* {8D0B6C2E-3F1A-4E5B-9C7D-2A6E1F4B8D30} */
@@ -17,6 +20,10 @@
  * IOCTL_HIDSHIM_GET_PAD_INFO. */
 #define HIDSHIM_ADMIN_REFERENCE L"admin"
 
+/* Input, optional: a ULONG, the newest version the client speaks. Answers with
+ * HIDSHIM_VERSION whose Version is the lower of that and the one above,
+ * which is what the handle speaks from then on. No input means version 1.
+ * STATUS_INVALID_PARAMETER for 0. */
 #define IOCTL_HIDSHIM_GET_VERSION \
     CTL_CODE(FILE_DEVICE_UNKNOWN, 0x800, METHOD_BUFFERED, FILE_ANY_ACCESS)
 #define IOCTL_HIDSHIM_SET_REPORT \

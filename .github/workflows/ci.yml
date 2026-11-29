@@ -2,10 +2,12 @@ name: ci
 
 on:
   push:
+  pull_request:
   workflow_dispatch:
 
 jobs:
   test:
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,3 +32,25 @@ jobs:
       # The tests in crates/sdk/tests stay manual: the INF names xinputhid as a
       # filter, and Windows Server has no such service, so the pads never start
       # on a hosted runner.
+
+  # The public API of the SDK must not break within a major version: compared
+  # with the newest release tag. Without the `install` feature, so that
+  # building the baseline needs no driver files; install/restore/uninstall
+  # are three functions and are not covered. The toolchain is pinned to one
+  # that cargo-semver-checks 0.51.0 reads rustdoc JSON from.
+  semver:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks@0.51.0
+      - run: |
+          $tag = git describe --tags --abbrev=0 --match '[0-9]*' origin/${{ github.base_ref }}
+          cargo semver-checks --package hidshim --default-features --baseline-rev $tag
+        shell: pwsh

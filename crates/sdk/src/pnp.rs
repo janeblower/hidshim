@@ -76,6 +76,7 @@ pub(crate) fn first_string(buf: &[u16]) -> String {
 }
 
 /// Whether the pad can be opened.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     /// The driver is not installed.
