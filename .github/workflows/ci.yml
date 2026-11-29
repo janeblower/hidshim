@@ -34,8 +34,10 @@ jobs:
       # on a hosted runner.
 
   # The public API of the SDK must not break within a major version: compared
-  # with the newest release tag, and with the drivers the `install` feature
-  # embeds built once for both sides.
+  # with the newest release tag. Without the `install` feature, so that
+  # building the baseline needs no driver files; install/restore/uninstall
+  # are three functions and are not covered. The toolchain is pinned to one
+  # that cargo-semver-checks 0.51.0 reads rustdoc JSON from.
   semver:
     if: github.event_name == 'pull_request'
     runs-on: windows-latest
@@ -43,20 +45,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.98.1
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/cache@v6
-        with:
-          path: .wdk
-          key: wdk-${{ hashFiles('drivers/build.ps1') }}
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-semver-checks@0.51.0
-      - run: ./drivers/build.ps1 -Arch x64
-        shell: pwsh
       - run: |
           $tag = git describe --tags --abbrev=0 --match '[0-9]*' origin/${{ github.base_ref }}
-          cargo semver-checks --package hidshim --all-features --baseline-rev $tag
+          cargo semver-checks --package hidshim --default-features --baseline-rev $tag
         shell: pwsh
-        env:
-          HIDSHIM_DRIVER_DIR: ${{ github.workspace }}/target/drivers/xusb
