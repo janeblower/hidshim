@@ -2,7 +2,7 @@ use crate::device::{self, Device};
 use crate::pnp::{Status, status};
 use crate::proto::{
     CAP_MAP_REPORT, CAP_PAD_INFO, IOCTL_GET_PAD_INFO, IOCTL_GET_VERSION, IOCTL_SET_REPORT,
-    PROTOCOL_VERSION, PadInfo, Version,
+    MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, PadInfo, Version,
 };
 use crate::shared::SharedReport;
 use std::io;
@@ -17,22 +17,38 @@ use windows_sys::Win32::Foundation::{
 pub struct Buttons(pub u16);
 
 impl Buttons {
+    /// The dpad up button.
     pub const DPAD_UP: Self = Self(0x0001);
+    /// The dpad down button.
     pub const DPAD_DOWN: Self = Self(0x0002);
+    /// The dpad left button.
     pub const DPAD_LEFT: Self = Self(0x0004);
+    /// The dpad right button.
     pub const DPAD_RIGHT: Self = Self(0x0008);
+    /// The start button.
     pub const START: Self = Self(0x0010);
+    /// The back button.
     pub const BACK: Self = Self(0x0020);
+    /// The left thumb button.
     pub const LEFT_THUMB: Self = Self(0x0040);
+    /// The right thumb button.
     pub const RIGHT_THUMB: Self = Self(0x0080);
+    /// The left shoulder button.
     pub const LEFT_SHOULDER: Self = Self(0x0100);
+    /// The right shoulder button.
     pub const RIGHT_SHOULDER: Self = Self(0x0200);
+    /// The guide button.
     pub const GUIDE: Self = Self(0x0400);
+    /// The a button.
     pub const A: Self = Self(0x1000);
+    /// The b button.
     pub const B: Self = Self(0x2000);
+    /// The x button.
     pub const X: Self = Self(0x4000);
+    /// The y button.
     pub const Y: Self = Self(0x8000);
 
+    /// Whether every button of `other` is set in `self`.
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
     }
@@ -56,12 +72,19 @@ impl BitOrAssign for Buttons {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct State {
+    /// The buttons held.
     pub buttons: Buttons,
+    /// Left trigger, 0 released to 255 fully pressed.
     pub left_trigger: u8,
+    /// Right trigger, 0 released to 255 fully pressed.
     pub right_trigger: u8,
+    /// Left stick, positive to the right.
     pub left_x: i16,
+    /// Left stick, positive up.
     pub left_y: i16,
+    /// Right stick, positive to the right.
     pub right_x: i16,
+    /// Right stick, positive up.
     pub right_y: i16,
 }
 
@@ -80,7 +103,9 @@ pub struct Gamepad {
 impl Gamepad {
     /// Claims the first free pad. Fails with [`io::ErrorKind::NotFound`] when
     /// there are no pads, see [`status`](crate::status) for why, and with
-    /// [`io::ErrorKind::ResourceBusy`] when other handles own them all.
+    /// [`io::ErrorKind::ResourceBusy`] when other handles own them all, and
+    /// with [`io::ErrorKind::Unsupported`] when the installed driver speaks a
+    /// protocol this library does not.
     pub fn open() -> io::Result<Self> {
         let interfaces = device::interfaces(device::CONTROL)?;
         if interfaces.is_empty() {
@@ -100,13 +125,7 @@ impl Gamepad {
     }
 
     fn claimed(mut device: Device, index: u8) -> io::Result<Self> {
-        let version: Version = device.query(IOCTL_GET_VERSION)?;
-        if version.version != PROTOCOL_VERSION {
-            return Err(io::Error::other(format!(
-                "hidshim driver speaks protocol {}, expected {PROTOCOL_VERSION}",
-                version.version
-            )));
-        }
+        let version = device.negotiate(PROTOCOL_VERSION, MIN_PROTOCOL_VERSION)?;
         let shared = if version.capabilities & CAP_MAP_REPORT != 0 {
             Some(SharedReport::new(&mut device)?)
         } else {
@@ -154,8 +173,10 @@ fn removed() -> io::Error {
 }
 
 /// An installed pad as [`pads`] reports it.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pad {
+    /// The pad's index, as [`Gamepad::index`] gives it.
     pub index: u8,
     /// The process holding the pad open, `None` while it is free.
     pub owner: Option<u32>,

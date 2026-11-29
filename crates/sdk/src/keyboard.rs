@@ -3,11 +3,11 @@
 
 use crate::device::{self, Device};
 use crate::kbdproto::{
-    self, KEYBOARD_LEN, PROTOCOL_VERSION, REPORT_CONSUMER, REPORT_KEYBOARD, REPORT_MOUSE, Shared,
-    Slot,
+    self, KEYBOARD_LEN, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, REPORT_CONSUMER, REPORT_KEYBOARD,
+    REPORT_MOUSE, Shared, Slot,
 };
 use crate::pnp::{Status, our_devices};
-use crate::proto::{IOCTL_GET_VERSION, IOCTL_MAP_REPORT, Mapping, Version};
+use crate::proto::{IOCTL_MAP_REPORT, Mapping};
 use crate::ring;
 use crate::shared::Section;
 use std::io;
@@ -19,105 +19,201 @@ use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_BUSY, ERROR_DEVI
 
 /// HID usages of the keyboard page, for [`Keys::set`].
 pub mod usage {
+    /// Usage of the `A` key.
     pub const A: u8 = 0x04;
+    /// Usage of the `B` key.
     pub const B: u8 = 0x05;
+    /// Usage of the `C` key.
     pub const C: u8 = 0x06;
+    /// Usage of the `D` key.
     pub const D: u8 = 0x07;
+    /// Usage of the `E` key.
     pub const E: u8 = 0x08;
+    /// Usage of the `F` key.
     pub const F: u8 = 0x09;
+    /// Usage of the `G` key.
     pub const G: u8 = 0x0A;
+    /// Usage of the `H` key.
     pub const H: u8 = 0x0B;
+    /// Usage of the `I` key.
     pub const I: u8 = 0x0C;
+    /// Usage of the `J` key.
     pub const J: u8 = 0x0D;
+    /// Usage of the `K` key.
     pub const K: u8 = 0x0E;
+    /// Usage of the `L` key.
     pub const L: u8 = 0x0F;
+    /// Usage of the `M` key.
     pub const M: u8 = 0x10;
+    /// Usage of the `N` key.
     pub const N: u8 = 0x11;
+    /// Usage of the `O` key.
     pub const O: u8 = 0x12;
+    /// Usage of the `P` key.
     pub const P: u8 = 0x13;
+    /// Usage of the `Q` key.
     pub const Q: u8 = 0x14;
+    /// Usage of the `R` key.
     pub const R: u8 = 0x15;
+    /// Usage of the `S` key.
     pub const S: u8 = 0x16;
+    /// Usage of the `T` key.
     pub const T: u8 = 0x17;
+    /// Usage of the `U` key.
     pub const U: u8 = 0x18;
+    /// Usage of the `V` key.
     pub const V: u8 = 0x19;
+    /// Usage of the `W` key.
     pub const W: u8 = 0x1A;
+    /// Usage of the `X` key.
     pub const X: u8 = 0x1B;
+    /// Usage of the `Y` key.
     pub const Y: u8 = 0x1C;
+    /// Usage of the `Z` key.
     pub const Z: u8 = 0x1D;
+    /// Usage of the `1` key of the number row.
     pub const D1: u8 = 0x1E;
+    /// Usage of the `2` key of the number row.
     pub const D2: u8 = 0x1F;
+    /// Usage of the `3` key of the number row.
     pub const D3: u8 = 0x20;
+    /// Usage of the `4` key of the number row.
     pub const D4: u8 = 0x21;
+    /// Usage of the `5` key of the number row.
     pub const D5: u8 = 0x22;
+    /// Usage of the `6` key of the number row.
     pub const D6: u8 = 0x23;
+    /// Usage of the `7` key of the number row.
     pub const D7: u8 = 0x24;
+    /// Usage of the `8` key of the number row.
     pub const D8: u8 = 0x25;
+    /// Usage of the `9` key of the number row.
     pub const D9: u8 = 0x26;
+    /// Usage of the `0` key of the number row.
     pub const D0: u8 = 0x27;
+    /// Usage of the enter key.
     pub const ENTER: u8 = 0x28;
+    /// Usage of the escape key.
     pub const ESCAPE: u8 = 0x29;
+    /// Usage of the backspace key.
     pub const BACKSPACE: u8 = 0x2A;
+    /// Usage of the tab key.
     pub const TAB: u8 = 0x2B;
+    /// Usage of the space key.
     pub const SPACE: u8 = 0x2C;
+    /// Usage of the minus key.
     pub const MINUS: u8 = 0x2D;
+    /// Usage of the equal key.
     pub const EQUAL: u8 = 0x2E;
+    /// Usage of the left bracket key.
     pub const LEFT_BRACKET: u8 = 0x2F;
+    /// Usage of the right bracket key.
     pub const RIGHT_BRACKET: u8 = 0x30;
+    /// Usage of the backslash key.
     pub const BACKSLASH: u8 = 0x31;
+    /// Usage of the semicolon key.
     pub const SEMICOLON: u8 = 0x33;
+    /// Usage of the apostrophe key.
     pub const APOSTROPHE: u8 = 0x34;
+    /// Usage of the grave key.
     pub const GRAVE: u8 = 0x35;
+    /// Usage of the comma key.
     pub const COMMA: u8 = 0x36;
+    /// Usage of the period key.
     pub const PERIOD: u8 = 0x37;
+    /// Usage of the slash key.
     pub const SLASH: u8 = 0x38;
+    /// Usage of the caps lock key.
     pub const CAPS_LOCK: u8 = 0x39;
+    /// Usage of the `F1` key.
     pub const F1: u8 = 0x3A;
+    /// Usage of the `F2` key.
     pub const F2: u8 = 0x3B;
+    /// Usage of the `F3` key.
     pub const F3: u8 = 0x3C;
+    /// Usage of the `F4` key.
     pub const F4: u8 = 0x3D;
+    /// Usage of the `F5` key.
     pub const F5: u8 = 0x3E;
+    /// Usage of the `F6` key.
     pub const F6: u8 = 0x3F;
+    /// Usage of the `F7` key.
     pub const F7: u8 = 0x40;
+    /// Usage of the `F8` key.
     pub const F8: u8 = 0x41;
+    /// Usage of the `F9` key.
     pub const F9: u8 = 0x42;
+    /// Usage of the `F10` key.
     pub const F10: u8 = 0x43;
+    /// Usage of the `F11` key.
     pub const F11: u8 = 0x44;
+    /// Usage of the `F12` key.
     pub const F12: u8 = 0x45;
+    /// Usage of the `F13` key.
     pub const F13: u8 = 0x68;
+    /// Usage of the `F14` key.
     pub const F14: u8 = 0x69;
+    /// Usage of the `F15` key.
     pub const F15: u8 = 0x6A;
+    /// Usage of the `F16` key.
     pub const F16: u8 = 0x6B;
+    /// Usage of the `F17` key.
     pub const F17: u8 = 0x6C;
+    /// Usage of the `F18` key.
     pub const F18: u8 = 0x6D;
+    /// Usage of the `F19` key.
     pub const F19: u8 = 0x6E;
+    /// Usage of the `F20` key.
     pub const F20: u8 = 0x6F;
+    /// Usage of the `F21` key.
     pub const F21: u8 = 0x70;
+    /// Usage of the `F22` key.
     pub const F22: u8 = 0x71;
+    /// Usage of the `F23` key.
     pub const F23: u8 = 0x72;
+    /// Usage of the `F24` key.
     pub const F24: u8 = 0x73;
+    /// Usage of the delete key.
     pub const DELETE: u8 = 0x4C;
+    /// Usage of the right key.
     pub const RIGHT: u8 = 0x4F;
+    /// Usage of the left key.
     pub const LEFT: u8 = 0x50;
+    /// Usage of the down key.
     pub const DOWN: u8 = 0x51;
+    /// Usage of the up key.
     pub const UP: u8 = 0x52;
+    /// Usage of the left ctrl key.
     pub const LEFT_CTRL: u8 = 0xE0;
+    /// Usage of the left shift key.
     pub const LEFT_SHIFT: u8 = 0xE1;
+    /// Usage of the left alt key.
     pub const LEFT_ALT: u8 = 0xE2;
+    /// Usage of the left gui key.
     pub const LEFT_GUI: u8 = 0xE3;
+    /// Usage of the right ctrl key.
     pub const RIGHT_CTRL: u8 = 0xE4;
+    /// Usage of the right shift key.
     pub const RIGHT_SHIFT: u8 = 0xE5;
+    /// Usage of the right alt key.
     pub const RIGHT_ALT: u8 = 0xE6;
+    /// Usage of the right gui key.
     pub const RIGHT_GUI: u8 = 0xE7;
 }
 
 /// HID usages of the consumer page, for [`KeyboardState::consumer`].
 pub mod consumer {
+    /// Consumer usage: next.
     pub const NEXT: u16 = 0xB5;
+    /// Consumer usage: previous.
     pub const PREVIOUS: u16 = 0xB6;
+    /// Consumer usage: play pause.
     pub const PLAY_PAUSE: u16 = 0xCD;
+    /// Consumer usage: mute.
     pub const MUTE: u16 = 0xE2;
+    /// Consumer usage: volume up.
     pub const VOLUME_UP: u16 = 0xE9;
+    /// Consumer usage: volume down.
     pub const VOLUME_DOWN: u16 = 0xEA;
 }
 
@@ -152,10 +248,12 @@ impl Keys {
         }
     }
 
+    /// Whether `usage` is held.
     pub fn contains(&self, usage: u8) -> bool {
         self.0[usize::from(usage / 8)] & (1 << (usage % 8)) != 0
     }
 
+    /// Whether no key is held.
     pub fn is_empty(&self) -> bool {
         self.0 == [0; 32]
     }
@@ -163,18 +261,28 @@ impl Keys {
 
 /// Mouse buttons, bits of [`KeyboardState::buttons`].
 pub mod button {
+    /// The left mouse button.
     pub const LEFT: u8 = 0x01;
+    /// The right mouse button.
     pub const RIGHT: u8 = 0x02;
+    /// The middle mouse button.
     pub const MIDDLE: u8 = 0x04;
+    /// The back mouse button.
     pub const BACK: u8 = 0x08;
+    /// The forward mouse button.
     pub const FORWARD: u8 = 0x10;
 }
 
 /// Everything the virtual keyboard holds down: a state, so submitting it
 /// again changes nothing. Mouse movement is not part of it, see
 /// [`Keyboard::motion`].
+///
+/// New fields may come in a minor version: start from
+/// [`KeyboardState::default`] and set the fields you need.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KeyboardState {
+    /// The keyboard keys held.
     pub keys: Keys,
     /// Held usages of the consumer page, `0` for an empty place. Values
     /// above `0x3FF` are treated as `0`.
@@ -279,8 +387,8 @@ const ATTACH_WAIT: Duration = Duration::from_secs(5);
 /// The virtual keyboard, mouse and media keys. Windows sees one device while
 /// this value is alive; dropping it releases everything held.
 ///
-/// Needs SYSTEM or administrator rights, because the input is hardware-like
-/// and reaches the secure desktop.
+/// Needs SYSTEM, because the input is hardware-like and reaches the secure
+/// desktop: even an elevated process of a user could confirm UAC with it.
 #[derive(Debug)]
 pub struct Keyboard {
     /// Declared before device: it is dropped first and borrows its handle.
@@ -295,20 +403,14 @@ impl Keyboard {
     /// attaches, as right after a boot or an install, so do not call it from
     /// a UI or async thread. Fails with [`io::ErrorKind::NotFound`] when it is
     /// not running, see [`Keyboard::status`], with
-    /// [`io::ErrorKind::PermissionDenied`] without SYSTEM or administrator
-    /// rights, with [`io::ErrorKind::ResourceBusy`] when another process
-    /// holds it, and with [`io::ErrorKind::NotConnected`] when its HID side
-    /// does not attach.
+    /// [`io::ErrorKind::PermissionDenied`] without SYSTEM, with [`io::ErrorKind::ResourceBusy`] when another process
+    /// holds it, with [`io::ErrorKind::NotConnected`] when its HID side does
+    /// not attach, and with [`io::ErrorKind::Unsupported`] when the installed
+    /// driver speaks a protocol this library does not.
     pub fn open() -> io::Result<Self> {
         let interface = device::keyboard(device::CONTROL)?.ok_or_else(not_found)?;
         let mut device = interface.open().map_err(open_error)?;
-        let version: Version = device.query(IOCTL_GET_VERSION)?;
-        if version.version != PROTOCOL_VERSION {
-            return Err(io::Error::other(format!(
-                "hidshim keyboard driver speaks protocol {}, expected {PROTOCOL_VERSION}",
-                version.version
-            )));
-        }
+        device.negotiate(PROTOCOL_VERSION, MIN_PROTOCOL_VERSION)?;
         let mapping = map_report(&mut device)?;
         let section = Section::<Shared>::with_mapping(&mut device, mapping)?;
         // SAFETY: the view maps a whole Shared; only this process writes it.
@@ -398,7 +500,7 @@ impl Keyboard {
     }
 
     /// Who holds the keyboard and whether its HID side is attached. Needs
-    /// administrator rights; claims nothing.
+    /// SYSTEM; claims nothing.
     pub fn info() -> io::Result<KeyboardInfo> {
         let interface = device::keyboard(device::ADMIN)?.ok_or_else(not_found)?;
         let mut device = interface.open().map_err(open_error)?;
@@ -411,6 +513,7 @@ impl Keyboard {
 }
 
 /// The keyboard as [`Keyboard::info`] reports it.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyboardInfo {
     /// The process holding the keyboard, `None` while it is free.
@@ -447,7 +550,7 @@ fn open_error(e: io::Error) -> io::Error {
         ),
         Some(ERROR_ACCESS_DENIED) => io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "the hidshim keyboard needs SYSTEM or administrator rights",
+            "the hidshim keyboard needs SYSTEM rights",
         ),
         _ => e,
     }

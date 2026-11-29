@@ -1,7 +1,7 @@
 //! Handles to the driver's control interfaces.
 
 use crate::kbdproto;
-use crate::proto::{CONTROL_GUID, Mapping, PadInfo, Version};
+use crate::proto::{CONTROL_GUID, IOCTL_GET_VERSION, Mapping, PadInfo, Version};
 use crate::win::{check, cr};
 use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
@@ -131,6 +131,20 @@ impl Device {
         Ok(())
     }
 
+    /// Tells the driver the newest protocol version this SDK speaks and gets
+    /// back the one the handle will use: the lower of the two. Fails with
+    /// [`io::ErrorKind::Unsupported`] when that is below `minimum`.
+    pub(crate) fn negotiate(&mut self, ours: u32, minimum: u32) -> io::Result<Version> {
+        let mut reply = Version::default();
+        // SAFETY: Version is repr(C) plain data; any bytes are a valid value.
+        let bytes = unsafe {
+            std::slice::from_raw_parts_mut((&raw mut reply).cast::<u8>(), size_of::<Version>())
+        };
+        self.ioctl(IOCTL_GET_VERSION, &ours.to_le_bytes(), bytes)?;
+        check_version(reply.version, ours, minimum)?;
+        Ok(reply)
+    }
+
     pub(crate) fn query<T: Reply>(&mut self, code: u32) -> io::Result<T> {
         let mut reply = T::default();
         // SAFETY: Reply types are repr(C) plain data; any bytes are a valid value.
@@ -140,6 +154,24 @@ impl Device {
         self.ioctl(code, &[], bytes)?;
         Ok(reply)
     }
+}
+
+/// Accepts the version a driver answered: it never exceeds what was offered.
+fn check_version(answered: u32, ours: u32, minimum: u32) -> io::Result<()> {
+    if (minimum..=ours).contains(&answered) {
+        return Ok(());
+    }
+    let advice = if answered < minimum {
+        "install hidshim again to update it"
+    } else {
+        "the driver does not follow the version negotiation"
+    };
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        format!(
+            "the hidshim driver speaks protocol {answered}, this library needs {minimum} to {ours}; {advice}"
+        ),
+    ))
 }
 
 /// Present control interfaces with this reference string, by pad index.
@@ -236,6 +268,22 @@ mod tests {
         assert_eq!(pad_index(&path("SWD#HIDSHIM#XUSB")), Some(0));
         assert_eq!(pad_index(&path("SWD#HIDSHIM#XUSBx")), None);
         assert_eq!(pad_index(&path("ROOT#SYSTEM#0001")), None);
+    }
+
+    #[test]
+    fn driver_version_must_lie_between_minimum_and_ours() {
+        assert!(check_version(1, 1, 1).is_ok());
+        assert!(check_version(2, 3, 1).is_ok());
+        for answered in [0, 4] {
+            let e = check_version(answered, 3, 1).unwrap_err();
+            assert_eq!(e.kind(), io::ErrorKind::Unsupported);
+        }
+        assert!(
+            check_version(1, 2, 2)
+                .unwrap_err()
+                .to_string()
+                .contains("install hidshim again")
+        );
     }
 
     #[test]

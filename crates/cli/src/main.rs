@@ -123,6 +123,7 @@ fn status() -> io::Result<()> {
             Status::NotInstalled => "not installed",
             Status::NotPresent => "installed, not running (run install to bring them back)",
             Status::Ready => "ready",
+            _ => "unknown",
         }
     );
     println!("{}", keyboard::status_line()?);

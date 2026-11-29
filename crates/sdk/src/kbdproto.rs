@@ -7,7 +7,9 @@ use crate::proto::{FILE_ANY_ACCESS, ctl_code};
 use std::sync::atomic::AtomicU32;
 use windows_sys::core::GUID;
 
+/// The newest protocol version this library speaks, and the oldest it works with.
 pub(crate) const PROTOCOL_VERSION: u32 = 1;
+pub(crate) const MIN_PROTOCOL_VERSION: u32 = 1;
 pub(crate) const CONTROL_GUID: GUID = GUID::from_u128(0x428da1f6_1bfe_4c29_9bb4_d6aa00b39a4b);
 
 /// Hardware IDs of the two root devnodes.

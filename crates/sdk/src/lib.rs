@@ -7,6 +7,7 @@
 //! which pads are held and by whom. Installing takes the `install` feature, which builds
 //! the driver into the crate, and administrator rights.
 #![cfg(windows)]
+#![warn(missing_docs)]
 
 mod device;
 mod gamepad;
