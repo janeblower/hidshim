@@ -2,10 +2,12 @@ name: ci
 
 on:
   push:
+  pull_request:
   workflow_dispatch:
 
 jobs:
   test:
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,3 +32,31 @@ jobs:
       # The tests in crates/sdk/tests stay manual: the INF names xinputhid as a
       # filter, and Windows Server has no such service, so the pads never start
       # on a hosted runner.
+
+  # The public API of the SDK must not break within a major version: compared
+  # with the newest release tag, and with the drivers the `install` feature
+  # embeds built once for both sides.
+  semver:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v6
+        with:
+          path: .wdk
+          key: wdk-${{ hashFiles('drivers/build.ps1') }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks@0.51.0
+      - run: ./drivers/build.ps1 -Arch x64
+        shell: pwsh
+      - run: |
+          $tag = git describe --tags --abbrev=0 --match '[0-9]*' origin/${{ github.base_ref }}
+          cargo semver-checks --package hidshim --all-features --baseline-rev $tag
+        shell: pwsh
+        env:
+          HIDSHIM_DRIVER_DIR: ${{ github.workspace }}/target/drivers/xusb
