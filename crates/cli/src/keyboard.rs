@@ -225,7 +225,7 @@ pub fn status_line() -> io::Result<String> {
         Status::Ready => "ready",
         _ => "unknown",
     };
-    // Who holds it is for SYSTEM to see.
+    // Who holds it is for administrators to see.
     Ok(match Keyboard::info() {
         Ok(info) => {
             let hid = if info.hid_connected {
@@ -241,7 +241,7 @@ pub fn status_line() -> io::Result<String> {
                 },
             }
         }
-        Err(_) => format!("keyboard: {status}"),
+        Err(_) => format!("keyboard: {status}, holder unknown (needs administrator rights)"),
     })
 }
 

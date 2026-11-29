@@ -500,7 +500,7 @@ impl Keyboard {
     }
 
     /// Who holds the keyboard and whether its HID side is attached. Needs
-    /// SYSTEM; claims nothing.
+    /// administrator rights; claims nothing.
     pub fn info() -> io::Result<KeyboardInfo> {
         let interface = device::keyboard(device::ADMIN)?.ok_or_else(not_found)?;
         let mut device = interface.open().map_err(open_error)?;
